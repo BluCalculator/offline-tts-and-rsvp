@@ -496,12 +496,26 @@
 
   function setMode(mode){
     if (mode === appMode) return;
-    onStop();
+    const wasPlaying = (state === 'playing');
+    clearSliderAdjust();
+    cancelEngine(); // stops whatever's running under the OLD mode, but leaves position untouched
     appMode = mode;
     saveSettings({ mode: appMode });
     applyModeUI();
     updateStatusRight();
     if (usesRsvpDisplay() && sentences.length) rsvpShowCurrent();
+    if (wasPlaying){
+      if (usesTTS() && (!SUPPORTED || availableVoices.length === 0)){
+        state = 'paused';
+        statusLeft.textContent = usesTTS() && availableVoices.length === 0
+          ? 'No offline voice available — paused'
+          : statusLeft.textContent;
+      } else {
+        state = 'playing';
+        startEngine(); // resumes under the NEW mode from the same sentence/word
+      }
+    }
+    updatePlayButton();
   }
   modeListenBtn.addEventListener('click', function(){ setMode('listen'); });
   modeRsvpBtn.addEventListener('click', function(){ setMode('rsvp'); });
