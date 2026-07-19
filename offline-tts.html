@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Offline Reader — text to speech</title>
+<style>
+  :root, [data-theme="dark-gold"]{
+    --ink:#e8e3d9;
+    --ink-dim:#8f8a7f;
+    --paper:#16150f;
+    --paper-raised:#1e1c15;
+    --rule:#332f24;
+    --accent:#c9a94c;
+    --accent-dim:#7a6a34;
+    --accent-glow:rgba(201,169,76,0.25);
+    --accent-ink:#171509;
+    --accent-hover:#dab85c;
+    --grad-top:#201e15;
+    --mono: 'JetBrains Mono','SF Mono',Consolas,monospace;
+    --serif: 'Iowan Old Style','Georgia',serif;
+  }
+  [data-theme="dark"]{
+    --ink:#e4e7eb;
+    --ink-dim:#7b828c;
+    --paper:#0f1113;
+    --paper-raised:#181b1f;
+    --rule:#2a2e34;
+    --accent:#7fb3d9;
+    --accent-dim:#4d7a99;
+    --accent-glow:rgba(127,179,217,0.25);
+    --accent-ink:#0c1418;
+    --accent-hover:#9ec7e3;
+    --grad-top:#191c20;
+  }
+  [data-theme="light"]{
+    --ink:#242018;
+    --ink-dim:#79735f;
+    --paper:#f7f4ec;
+    --paper-raised:#ffffff;
+    --rule:#ddd7c5;
+    --accent:#96731f;
+    --accent-dim:#c2a35c;
+    --accent-glow:rgba(150,115,31,0.18);
+    --accent-ink:#fffaf0;
+    --accent-hover:#a9852c;
+    --grad-top:#efe9d8;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse at top, var(--grad-top) 0%, var(--paper) 55%);
+    color:var(--ink);
+    font-family:var(--serif);
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding:6vh 20px 60px;
+    min-height:100%;
+    transition:background .2s ease, color .2s ease;
+  }
+  .sheet{
+    width:100%;
+    max-width:760px;
+  }
+  .masthead{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    border-bottom:1px solid var(--rule);
+    padding-bottom:14px;
+    margin-bottom:28px;
+  }
+  .masthead h1{
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:28px;
+    letter-spacing:0.3px;
+    margin:0;
+    color:var(--ink);
+  }
+  .theme-select{
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:1px;
+    text-transform:uppercase;
+    color:var(--accent-dim);
+    background:var(--paper-raised);
+    border:1px solid var(--rule);
+    padding:5px 6px;
+    outline:none;
+    cursor:pointer;
+    transition:border-color .15s ease, color .15s ease;
+    width:88px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .theme-select:hover, .theme-select:focus{
+    border-color:var(--accent-dim);
+    color:var(--accent);
+  }
+  .theme-select option{
+    background:var(--paper-raised);
+    color:var(--ink);
+  }
+
+  textarea{
+    width:100%;
+    min-height:230px;
+    resize:vertical;
+    background:var(--paper-raised);
+    border:1px solid var(--rule);
+    border-radius:2px;
+    color:var(--ink);
+    font-family:var(--serif);
+    font-size:17px;
+    line-height:1.65;
+    padding:20px 22px;
+    outline:none;
+    transition:border-color .15s ease;
+  }
+  textarea::placeholder{ color:var(--ink-dim); font-style:italic; }
+  textarea:focus{ border-color:var(--accent-dim); }
+
+  .status-row{
+    display:flex;
+    justify-content:space-between;
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.5px;
+    color:var(--ink-dim);
+    margin-top:8px;
+    min-height:14px;
+  }
+  .status-row .voice-active{ color:var(--accent); }
+
+  .transport{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:22px;
+    margin-top:26px;
+  }
+  .transport-buttons{
+    display:flex;
+    align-items:center;
+    gap:14px;
+  }
+  .transport-btn{
+    background:var(--paper-raised);
+    border:1px solid var(--rule);
+    color:var(--ink);
+    font-size:19px;
+    width:56px;
+    height:56px;
+    border-radius:50%;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition:all .15s ease;
+    font-family:var(--mono);
+    padding:0;
+    flex-shrink:0;
+  }
+  .transport-btn:hover{ border-color:var(--accent-dim); color:var(--accent); }
+  .transport-btn:active{ transform:scale(0.94); }
+  .transport-btn.is-active{
+    background:var(--accent);
+    color:var(--accent-ink);
+    border-color:var(--accent);
+  }
+  .transport-btn.is-active:hover{ background:var(--accent-hover); border-color:var(--accent-hover); }
+  .transport-btn:disabled{ opacity:0.35; cursor:not-allowed; }
+  .transport-btn:disabled:hover{ border-color:var(--rule); color:var(--ink); }
+
+  .transport-sliders{
+    display:flex;
+    align-items:center;
+    gap:22px;
+    flex:1;
+    min-width:220px;
+  }
+  .mini-control{
+    flex:1;
+    min-width:130px;
+  }
+  .mini-control label{
+    display:flex;
+    justify-content:space-between;
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:0.5px;
+    text-transform:uppercase;
+    color:var(--ink-dim);
+    margin-bottom:8px;
+  }
+  .mini-control label .val{ color:var(--accent); }
+
+  .mode-row{
+    display:flex;
+    justify-content:flex-start;
+    margin-top:18px;
+  }
+  .mode-toggle{
+    display:inline-flex;
+    border:1px solid var(--rule);
+  }
+  .mode-btn{
+    background:transparent;
+    border:none;
+    color:var(--ink-dim);
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.8px;
+    text-transform:uppercase;
+    padding:8px 16px;
+    cursor:pointer;
+    transition:all .15s ease;
+  }
+  .mode-btn + .mode-btn{ border-left:1px solid var(--rule); }
+  .mode-btn:hover{ color:var(--ink); }
+  .mode-btn.is-active{
+    background:var(--accent);
+    color:var(--accent-ink);
+  }
+
+  .rsvp-stage{
+    display:none;
+    position:relative;
+    min-height:150px;
+    margin-top:18px;
+    background:var(--paper-raised);
+    border:1px solid var(--rule);
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+  }
+  body.mode-rsvp .rsvp-stage, body.mode-both .rsvp-stage{ display:flex; }
+  body.mode-rsvp .tts-only{ display:none !important; }
+  body.mode-listen .rsvp-only{ display:none !important; }
+  body.mode-both .rsvp-only{ display:none !important; }
+
+  .rsvp-tick{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%);
+    width:0; height:0;
+    border-left:5px solid transparent;
+    border-right:5px solid transparent;
+  }
+  .rsvp-tick.top{ top:16px; border-top:7px solid var(--accent-dim); }
+  .rsvp-tick.bottom{ bottom:16px; border-bottom:7px solid var(--accent-dim); }
+
+  .rsvp-word{
+    display:flex;
+    align-items:baseline;
+    width:100%;
+    padding:0 24px;
+    font-family:var(--serif);
+    font-size:40px;
+    white-space:pre;
+  }
+  .rsvp-before{ flex:1 1 0; text-align:right; overflow:hidden; }
+  .rsvp-after{ flex:1 1 0; text-align:left; overflow:hidden; }
+  .rsvp-pivot{ color:var(--accent); font-weight:600; }
+
+  @media (max-width:520px){
+    .rsvp-word{ font-size:28px; }
+  }
+
+  .controls-grid{
+    margin-top:28px;
+  }
+  .control label{
+    display:flex;
+    justify-content:space-between;
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.5px;
+    text-transform:uppercase;
+    color:var(--ink-dim);
+    margin-bottom:12px;
+  }
+  .control label .val{ color:var(--accent); }
+
+  input[type=range]{
+    -webkit-appearance:none;
+    width:100%;
+    height:2px;
+    background:var(--rule);
+    outline:none;
+    margin:8px 0 2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:14px; height:14px;
+    border-radius:50%;
+    background:var(--accent);
+    cursor:pointer;
+    border:2px solid var(--paper);
+    box-shadow:0 0 0 1px var(--accent-dim);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:14px; height:14px;
+    border-radius:50%;
+    background:var(--accent);
+    cursor:pointer;
+    border:2px solid var(--paper);
+    box-shadow:0 0 0 1px var(--accent-dim);
+  }
+
+  select{
+    width:100%;
+    background:var(--paper);
+    border:1px solid var(--rule);
+    color:var(--ink);
+    font-family:var(--serif);
+    font-size:15px;
+    padding:10px 12px;
+    outline:none;
+    cursor:pointer;
+  }
+  select option{
+    background:var(--paper-raised);
+    color:var(--ink);
+  }
+  select:focus{ border-color:var(--accent-dim); }
+
+  .offline-note{
+    margin-top:30px;
+    font-family:var(--mono);
+    font-size:10.5px;
+    color:var(--ink-dim);
+    letter-spacing:0.3px;
+    text-align:center;
+    opacity:0.7;
+  }
+  .offline-note b{ color:var(--accent-dim); }
+
+  @media (max-width:520px){
+    .masthead h1{ font-size:22px; }
+    .transport-sliders{ flex-basis:100%; }
+  }
+</style>
+</head>
+<body class="mode-listen">
+<div class="sheet">
+
+  <div class="masthead">
+    <h1>Offline Reader</h1>
+    <select id="themeSelect" class="theme-select" title="Theme">
+      <option value="dark-gold">Dark Gold</option>
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+      <option value="system">System</option>
+    </select>
+  </div>
+
+  <textarea id="text" placeholder="Type or paste something to hear it read aloud…"></textarea>
+  <div class="status-row">
+    <span id="statusLeft">No text loaded</span>
+    <span id="statusRight" class="voice-active"></span>
+  </div>
+
+  <div class="mode-row">
+    <div class="mode-toggle">
+      <button class="mode-btn is-active" id="modeListenBtn" data-mode="listen">Listen</button>
+      <button class="mode-btn" id="modeRsvpBtn" data-mode="rsvp">Speed Read</button>
+      <button class="mode-btn" id="modeBothBtn" data-mode="both">Both</button>
+    </div>
+  </div>
+
+  <div class="rsvp-stage" id="rsvpStage">
+    <div class="rsvp-tick top"></div>
+    <div class="rsvp-word" id="rsvpWord">
+      <span class="rsvp-before" id="rsvpBefore"></span><span class="rsvp-pivot" id="rsvpPivot"></span><span class="rsvp-after" id="rsvpAfter"></span>
+    </div>
+    <div class="rsvp-tick bottom"></div>
+  </div>
+
+  <div class="transport">
+    <div class="transport-buttons">
+      <button class="transport-btn" id="prevBtn" title="Previous sentence / restart sentence">⏮</button>
+      <button class="transport-btn" id="playBtn" title="Play / pause">▶</button>
+      <button class="transport-btn" id="stopBtn" title="Stop">⏹</button>
+      <button class="transport-btn" id="nextBtn" title="Next sentence">⏭</button>
+    </div>
+    <div class="transport-sliders">
+      <div class="mini-control tts-only">
+        <label>Speed <span class="val" id="rateVal">1.0×</span></label>
+        <input type="range" id="rateSlider" min="0.2" max="6" step="0.1" value="1">
+      </div>
+      <div class="mini-control tts-only">
+        <label>Pitch <span class="val" id="pitchVal">1.0</span></label>
+        <input type="range" id="pitchSlider" min="0" max="2" step="0.05" value="1">
+      </div>
+      <div class="mini-control rsvp-only">
+        <label>Words / min <span class="val" id="wpmVal">300</span></label>
+        <input type="range" id="wpmSlider" min="100" max="1000" step="25" value="300">
+      </div>
+    </div>
+  </div>
+
+  <div class="controls-grid tts-only">
+    <div class="control voice-control">
+      <label>System voices</label>
+      <select id="voiceSelect"></select>
+    </div>
+  </div>
+
+  <div class="offline-note">Runs entirely offline via your browser's built-in <b>SpeechSynthesis</b> engine. No text ever leaves this page.</div>
+
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const textarea   = document.getElementById('text');
+  const playBtn     = document.getElementById('playBtn');
+  const prevBtn      = document.getElementById('prevBtn');
+  const stopBtn      = document.getElementById('stopBtn');
+  const nextBtn      = document.getElementById('nextBtn');
+  const voiceSelect  = document.getElementById('voiceSelect');
+  const themeSelect  = document.getElementById('themeSelect');
+  const rateSlider   = document.getElementById('rateSlider');
+  const pitchSlider  = document.getElementById('pitchSlider');
+  const rateVal      = document.getElementById('rateVal');
+  const pitchVal     = document.getElementById('pitchVal');
+  const statusLeft   = document.getElementById('statusLeft');
+  const statusRight  = document.getElementById('statusRight');
+  const modeListenBtn = document.getElementById('modeListenBtn');
+  const modeRsvpBtn   = document.getElementById('modeRsvpBtn');
+  const modeBothBtn   = document.getElementById('modeBothBtn');
+  const rsvpBefore    = document.getElementById('rsvpBefore');
+  const rsvpPivot     = document.getElementById('rsvpPivot');
+  const rsvpAfter     = document.getElementById('rsvpAfter');
+  const wpmSlider     = document.getElementById('wpmSlider');
+  const wpmVal        = document.getElementById('wpmVal');
+
+  const synth = window.speechSynthesis;
+  const SUPPORTED = !!synth;
+
+  // ---- persisted settings ----
+  const STORE_KEY = 'offline-tts-settings-v1';
+  function loadSettings(){
+    try{ return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; }
+    catch(e){ return {}; }
+  }
+  function saveSettings(patch){
+    const cur = loadSettings();
+    localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign(cur, patch)));
+  }
+  const settings = loadSettings();
+
+  // ---- state ----
+  let availableVoices = [];
+  let sentences = [];        // [{text, words:[{word,index}]}]
+  let lastParsedText = null;
+  let currentSentenceIdx = 0;
+  let currentWordIdx = 0;
+  let state = 'stopped';     // 'stopped' | 'playing' | 'paused'
+  let uttToken = 0;          // bumped on every cancel/restart so stale utterance events are ignored
+  let currentUtterance = null;
+  const VALID_MODES = ['listen', 'rsvp', 'both'];
+  let appMode = VALID_MODES.indexOf(settings.mode) !== -1 ? settings.mode : 'listen';
+
+  function usesTTS(){ return appMode === 'listen' || appMode === 'both'; }
+  function usesRsvpDisplay(){ return appMode === 'rsvp' || appMode === 'both'; }
+
+  let rateVal_ = parseFloat(settings.rate) || 1;
+  let pitchVal_ = settings.pitch !== undefined ? parseFloat(settings.pitch) : 1;
+  let wpmVal_ = parseInt(settings.wpm, 10) || 300;
+
+  rateSlider.value = rateVal_;
+  pitchSlider.value = pitchVal_;
+  rateVal.textContent = rateVal_.toFixed(1) + '×';
+  pitchVal.textContent = pitchVal_.toFixed(2);
+  wpmSlider.value = wpmVal_;
+  wpmVal.textContent = wpmVal_;
+
+  // ---- mode (listen / speed read / both) ----
+  function applyModeUI(){
+    document.body.classList.toggle('mode-listen', appMode === 'listen');
+    document.body.classList.toggle('mode-rsvp', appMode === 'rsvp');
+    document.body.classList.toggle('mode-both', appMode === 'both');
+    modeListenBtn.classList.toggle('is-active', appMode === 'listen');
+    modeRsvpBtn.classList.toggle('is-active', appMode === 'rsvp');
+    modeBothBtn.classList.toggle('is-active', appMode === 'both');
+  }
+  applyModeUI();
+
+  function setMode(mode){
+    if (mode === appMode) return;
+    onStop();
+    appMode = mode;
+    saveSettings({ mode: appMode });
+    applyModeUI();
+    updateStatusRight();
+    if (usesRsvpDisplay() && sentences.length) rsvpShowCurrent();
+  }
+  modeListenBtn.addEventListener('click', function(){ setMode('listen'); });
+  modeRsvpBtn.addEventListener('click', function(){ setMode('rsvp'); });
+  modeBothBtn.addEventListener('click', function(){ setMode('both'); });
+
+  // ---- theme ----
+  const savedTheme = settings.theme || 'dark-gold';
+  themeSelect.value = savedTheme;
+  const systemQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function resolveTheme(name){
+    if (name === 'system'){
+      return (systemQuery && systemQuery.matches) ? 'dark' : 'light';
+    }
+    return name;
+  }
+
+  function applyTheme(name){
+    document.documentElement.setAttribute('data-theme', resolveTheme(name));
+  }
+
+  applyTheme(savedTheme);
+
+  themeSelect.addEventListener('change', function(){
+    saveSettings({ theme: themeSelect.value });
+    applyTheme(themeSelect.value);
+  });
+
+  if (systemQuery){
+    systemQuery.addEventListener('change', function(){
+      if (themeSelect.value === 'system') applyTheme('system');
+    });
+  }
+
+  // ---- voice population ----
+  function populateVoices(){
+    const all = synth.getVoices();
+    availableVoices = all.filter(v => v.localService);
+    voiceSelect.innerHTML = '';
+
+    if (availableVoices.length === 0){
+      const opt = document.createElement('option');
+      opt.textContent = all.length ? 'No offline voices found on this device' : 'No voices found';
+      voiceSelect.appendChild(opt);
+      voiceSelect.disabled = true;
+      updateStatusRight();
+      return;
+    }
+    voiceSelect.disabled = false;
+
+    availableVoices.forEach((v, i) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = v.name + ' (' + v.lang + ')' + (v.default ? ' — default' : '');
+      voiceSelect.appendChild(opt);
+    });
+    // restore saved voice by name (only among offline voices)
+    if (settings.voiceName){
+      const idx = availableVoices.findIndex(v => v.name === settings.voiceName);
+      if (idx >= 0) voiceSelect.value = idx;
+    }
+    updateStatusRight();
+  }
+  if (SUPPORTED){
+    populateVoices();
+    synth.onvoiceschanged = populateVoices;
+  }
+
+  function getSelectedVoice(){
+    const idx = parseInt(voiceSelect.value, 10);
+    return availableVoices[idx] || null;
+  }
+
+  function updateStatusRight(){
+    if (appMode === 'rsvp'){
+      statusRight.textContent = wpmVal_ + ' wpm';
+      return;
+    }
+    const v = getSelectedVoice();
+    statusRight.textContent = v ? v.name : '';
+  }
+
+  function updateStatusLeft(){
+    if (sentences.length === 0){
+      statusLeft.textContent = 'No text loaded';
+      return;
+    }
+    statusLeft.textContent = 'Sentence ' + (currentSentenceIdx + 1) + ' / ' + sentences.length +
+      '  ·  ' + state;
+  }
+
+  // ---- parsing ----
+  function parseText(){
+    lastParsedText = textarea.value;
+    sentences = [];
+    const regex = /[^.\n]+/g;
+    let m;
+    while ((m = regex.exec(lastParsedText)) !== null){
+      const trimmed = m[0].trim();
+      if (!trimmed) continue;
+      const words = [];
+      const wRegex = /\S+/g;
+      let wm;
+      while ((wm = wRegex.exec(trimmed)) !== null){
+        words.push({ word: wm[0], index: wm.index });
+      }
+      if (words.length) sentences.push({ text: trimmed, words: words });
+    }
+  }
+
+  function ensureParsedIfStopped(){
+    if (state === 'stopped'){
+      parseText();
+      currentSentenceIdx = 0;
+      currentWordIdx = 0;
+    }
+  }
+
+  // ---- speaking (Listen / Both modes) ----
+  function speakFromCurrentPosition(){
+    if (!SUPPORTED) return;
+    if (currentSentenceIdx >= sentences.length){
+      finishPlayback();
+      return;
+    }
+    const sentence = sentences[currentSentenceIdx];
+    if (currentWordIdx >= sentence.words.length) currentWordIdx = 0;
+    const startChar = sentence.words[currentWordIdx].index;
+    const textToSpeak = sentence.text.slice(startChar);
+
+    if (usesRsvpDisplay()) renderRsvpWord(sentence.words[currentWordIdx].word);
+
+    uttToken++;
+    const myToken = uttToken;
+
+    const utter = new SpeechSynthesisUtterance(textToSpeak);
+    utter.rate = rateVal_;
+    utter.pitch = pitchVal_;
+    const v = getSelectedVoice();
+    if (v) utter.voice = v;
+
+    utter.onboundary = function(e){
+      if (myToken !== uttToken) return; // this utterance has since been superseded/cancelled — ignore stale event
+      if (e.name && e.name !== 'word') return;
+      const absChar = startChar + e.charIndex;
+      let idx = currentWordIdx;
+      while (idx + 1 < sentence.words.length && sentence.words[idx + 1].index <= absChar){
+        idx++;
+      }
+      currentWordIdx = idx;
+      if (usesRsvpDisplay()) renderRsvpWord(sentence.words[currentWordIdx].word);
+    };
+
+    utter.onend = function(){
+      if (myToken !== uttToken) return; // superseded by a cancel/restart elsewhere — don't chain
+      if (state !== 'playing') return;  // paused/stopped in the moment between speak and end
+      currentSentenceIdx++;
+      currentWordIdx = 0;
+      if (currentSentenceIdx < sentences.length){
+        speakFromCurrentPosition();
+        updateStatusLeft();
+      } else {
+        finishPlayback();
+      }
+    };
+
+    currentUtterance = utter;
+    synth.speak(utter);
+    updateStatusLeft();
+  }
+
+  // ---- RSVP display + engine (Speed Read mode) ----
+  function computeOrpIndex(word){
+    const len = word.length;
+    if (len <= 1) return 0;
+    if (len <= 5) return 1;
+    if (len <= 9) return 2;
+    if (len <= 13) return 3;
+    return 4;
+  }
+
+  function renderRsvpWord(word){
+    const idx = Math.min(computeOrpIndex(word), Math.max(word.length - 1, 0));
+    rsvpBefore.textContent = word.slice(0, idx);
+    rsvpPivot.textContent = word.charAt(idx) || '';
+    rsvpAfter.textContent = word.slice(idx + 1);
+  }
+
+  function rsvpShowCurrent(){
+    if (currentSentenceIdx >= sentences.length) return;
+    const sentence = sentences[currentSentenceIdx];
+    if (!sentence || sentence.words.length === 0) return;
+    if (currentWordIdx >= sentence.words.length) currentWordIdx = 0;
+    renderRsvpWord(sentence.words[currentWordIdx].word);
+    updateStatusLeft();
+  }
+
+  function msPerWord(word){
+    const base = 60000 / wpmVal_;
+    let mult = 1;
+    if (/[,;:]$/.test(word)) mult = 1.5;
+    if (word.length > 8) mult *= 1.15;
+    return base * mult;
+  }
+
+  let rsvpTimer = null;
+
+  function stopRsvpTimer(){
+    clearTimeout(rsvpTimer);
+    rsvpTimer = null;
+  }
+
+  function rsvpStep(){
+    if (currentSentenceIdx >= sentences.length){
+      finishPlayback();
+      return;
+    }
+    const sentence = sentences[currentSentenceIdx];
+    if (currentWordIdx >= sentence.words.length) currentWordIdx = 0;
+    const word = sentence.words[currentWordIdx].word;
+    rsvpShowCurrent();
+    rsvpTimer = setTimeout(function(){
+      currentWordIdx++;
+      if (currentWordIdx >= sentence.words.length){
+        currentSentenceIdx++;
+        currentWordIdx = 0;
+      }
+      if (state === 'playing') rsvpStep();
+    }, msPerWord(word));
+  }
+
+  // ---- shared engine dispatch ----
+  function startEngine(){
+    if (appMode === 'rsvp') rsvpStep();
+    else speakFromCurrentPosition();
+  }
+
+  function cancelEngine(){
+    if (appMode === 'rsvp'){
+      stopRsvpTimer();
+    } else {
+      uttToken++;
+      if (SUPPORTED) synth.cancel();
+    }
+  }
+
+  function finishPlayback(){
+    state = 'stopped';
+    currentSentenceIdx = 0;
+    currentWordIdx = 0;
+    updatePlayButton();
+    updateStatusLeft();
+  }
+
+  function updatePlayButton(){
+    playBtn.textContent = (state === 'playing') ? '⏸' : '▶';
+    playBtn.classList.toggle('is-active', state === 'playing');
+  }
+
+  function onStop(){
+    clearSliderAdjust();
+    cancelEngine();
+    state = 'stopped';
+    currentSentenceIdx = 0;
+    currentWordIdx = 0;
+    updatePlayButton();
+    updateStatusLeft();
+    if (usesRsvpDisplay()) { rsvpBefore.textContent=''; rsvpPivot.textContent=''; rsvpAfter.textContent=''; }
+  }
+
+  // ---- transport controls ----
+  function togglePlayPause(){
+    if (state === 'playing'){
+      clearSliderAdjust();
+      cancelEngine();
+      state = 'paused';
+      updatePlayButton();
+      updateStatusLeft();
+      return;
+    }
+    // stopped or paused -> play
+    ensureParsedIfStopped();
+    if (sentences.length === 0){
+      updateStatusLeft();
+      return;
+    }
+    if (usesTTS() && !SUPPORTED){
+      updateStatusLeft();
+      return;
+    }
+    if (usesTTS() && availableVoices.length === 0){
+      statusLeft.textContent = 'No offline voice available — playback blocked to avoid using a network voice';
+      return;
+    }
+    state = 'playing';
+    updatePlayButton();
+    startEngine();
+  }
+
+  function goToSentence(idx, wordIdx){
+    if (sentences.length === 0) return;
+    clearSliderAdjust();
+    idx = Math.max(0, Math.min(idx, sentences.length - 1));
+    const wasPlaying = (state === 'playing');
+    if (state === 'playing' || state === 'paused'){
+      cancelEngine();
+    }
+    currentSentenceIdx = idx;
+    currentWordIdx = wordIdx || 0;
+    if (wasPlaying){
+      state = 'playing';
+      startEngine();
+    } else {
+      if (usesRsvpDisplay()) rsvpShowCurrent();
+      updateStatusLeft();
+    }
+    updatePlayButton();
+  }
+
+  function onPrev(){
+    ensureParsedIfStopped();
+    if (sentences.length === 0) return;
+    if (state === 'stopped'){ updateStatusLeft(); return; }
+    const sentence = sentences[currentSentenceIdx];
+    const wordCount = sentence.words.length;
+    const threshold = Math.max(2, wordCount * 0.15);
+    if (currentWordIdx < threshold && currentSentenceIdx > 0){
+      goToSentence(currentSentenceIdx - 1, 0);
+    } else {
+      goToSentence(currentSentenceIdx, 0);
+    }
+  }
+
+  function onNext(){
+    ensureParsedIfStopped();
+    if (sentences.length === 0) return;
+    if (state === 'stopped'){ updateStatusLeft(); return; }
+    if (currentSentenceIdx + 1 < sentences.length){
+      goToSentence(currentSentenceIdx + 1, 0);
+    }
+  }
+
+  let sliderAdjustTimer = null;
+  let isAdjustingSlider = false;
+
+  function clearSliderAdjust(){
+    clearTimeout(sliderAdjustTimer);
+    sliderAdjustTimer = null;
+    isAdjustingSlider = false;
+  }
+
+  function suspendForSliderAdjust(){
+    if (appMode !== 'listen') return;
+    if (state !== 'playing') return;
+    if (!isAdjustingSlider){
+      isAdjustingSlider = true;
+      uttToken++;
+      if (SUPPORTED) synth.cancel();
+    }
+    clearTimeout(sliderAdjustTimer);
+    sliderAdjustTimer = setTimeout(function(){
+      isAdjustingSlider = false;
+      sliderAdjustTimer = null;
+      if (state === 'playing'){
+        speakFromCurrentPosition();
+      }
+    }, 150);
+  }
+
+  function restartCurrentUtteranceIfPlaying(){
+    clearSliderAdjust();
+    if (state === 'playing'){
+      goToSentence(currentSentenceIdx, currentWordIdx);
+    }
+  }
+
+  // ---- events ----
+  playBtn.addEventListener('click', togglePlayPause);
+  prevBtn.addEventListener('click', onPrev);
+  stopBtn.addEventListener('click', onStop);
+  nextBtn.addEventListener('click', onNext);
+
+  rateSlider.addEventListener('input', function(){
+    rateVal_ = parseFloat(rateSlider.value);
+    rateVal.textContent = rateVal_.toFixed(1) + '×';
+    saveSettings({ rate: rateVal_ });
+    suspendForSliderAdjust();
+  });
+
+  pitchSlider.addEventListener('input', function(){
+    pitchVal_ = parseFloat(pitchSlider.value);
+    pitchVal.textContent = pitchVal_.toFixed(2);
+    saveSettings({ pitch: pitchVal_ });
+    suspendForSliderAdjust();
+  });
+
+  voiceSelect.addEventListener('change', function(){
+    const v = getSelectedVoice();
+    if (v) saveSettings({ voiceName: v.name });
+    updateStatusRight();
+    restartCurrentUtteranceIfPlaying();
+  });
+
+  wpmSlider.addEventListener('input', function(){
+    wpmVal_ = parseInt(wpmSlider.value, 10);
+    wpmVal.textContent = wpmVal_;
+    saveSettings({ wpm: wpmVal_ });
+    updateStatusRight();
+    // RSVP timing has no audio to glitch — just let the next scheduled word pick up the new pace.
+  });
+
+  textarea.addEventListener('input', function(){
+    if (state !== 'stopped'){
+      // text changed mid-playback: stop cleanly, user can press play to restart fresh
+      clearSliderAdjust();
+      cancelEngine();
+      state = 'stopped';
+      currentSentenceIdx = 0;
+      currentWordIdx = 0;
+      sentences = [];
+      updatePlayButton();
+    }
+    updateStatusLeft();
+  });
+
+  window.addEventListener('beforeunload', function(){
+    stopRsvpTimer();
+    if (SUPPORTED) synth.cancel();
+  });
+
+  if (!SUPPORTED && usesTTS()){
+    statusLeft.textContent = 'Speech synthesis not supported in this browser — try Speed Read mode';
+    playBtn.disabled = false;
+    prevBtn.disabled = false;
+    stopBtn.disabled = false;
+    nextBtn.disabled = false;
+  }
+
+  updateStatusLeft();
+  updateStatusRight();
+})();
+</script>
+</body>
+</html>
