@@ -445,6 +445,23 @@
   const synth = window.speechSynthesis;
   const SUPPORTED = !!synth;
 
+  // Chrome silently ignores speechSynthesis.speak() unless it's called inside a genuine
+  // user gesture (click/keydown) — this has been enforced since Chrome 71 (2018). So a
+  // page-load warmup call is a no-op; it has to piggyback on the user's first real
+  // interaction with the page instead.
+  let engineWarmed = false;
+  function warmupEngine(){
+    if (!SUPPORTED || engineWarmed) return;
+    engineWarmed = true;
+    try{
+      const warm = new SpeechSynthesisUtterance('');
+      synth.speak(warm);
+      synth.cancel();
+    }catch(e){}
+  }
+  document.addEventListener('pointerdown', warmupEngine, { once: true, capture: true });
+  document.addEventListener('keydown', warmupEngine, { once: true, capture: true });
+
   // ---- persisted settings ----
   const STORE_KEY = 'offline-tts-settings-v1';
   function loadSettings(){
@@ -683,8 +700,12 @@
     };
 
     currentUtterance = utter;
-    synth.speak(utter);
     updateStatusLeft();
+    // Chrome/Edge can clip the first word of an utterance if speak() fires immediately
+    // after the previous one ends or is cancelled — a short buffer avoids that.
+    setTimeout(function(){
+      if (myToken === uttToken) synth.speak(utter);
+    }, 40);
   }
 
   // ---- RSVP display + engine (Speed Read mode) ----
@@ -788,6 +809,7 @@
 
   // ---- transport controls ----
   function togglePlayPause(){
+    warmupEngine(); // no-op if already warmed via an earlier interaction
     if (state === 'playing'){
       clearSliderAdjust();
       cancelEngine();
